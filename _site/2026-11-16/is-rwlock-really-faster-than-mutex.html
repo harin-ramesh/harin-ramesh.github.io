@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Is a Read-Write Lock Really Faster Than a Mutex? | Harin</title>
+<meta name="generator" content="Jekyll v4.4.1" />
+<meta property="og:title" content="Is a Read-Write Lock Really Faster Than a Mutex?" />
+<meta name="author" content="Harin" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="My little place in the internet" />
+<meta property="og:description" content="My little place in the internet" />
+<link rel="canonical" href="http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex" />
+<meta property="og:url" content="http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex" />
+<meta property="og:site_name" content="Harin" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-11-16T00:00:00+05:30" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Is a Read-Write Lock Really Faster Than a Mutex?" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Harin"},"dateModified":"2026-11-16T00:00:00+05:30","datePublished":"2026-11-16T00:00:00+05:30","description":"My little place in the internet","headline":"Is a Read-Write Lock Really Faster Than a Mutex?","mainEntityOfPage":{"@type":"WebPage","@id":"http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex"},"url":"http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex"}</script>
+<!-- End Jekyll SEO tag -->
+
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="/assets/main.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Caveat:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+
+  <!-- RSS -->
+  <link type="application/atom+xml" rel="alternate" href="http://localhost:4000/feed.xml" title="Harin" />
+
+  <!-- Google Analytics-->
+  
+</head>
+
+
+  <body class="layout-post">
+    <main>
+      <header class="hero">
+  <a href="/" class="hero-name-link">
+    <h1 class="hero-name">Harin</h1>
+  </a>
+  <div class="hero-socials">
+    <a href="https://github.com/harin-ramesh" target="_blank" rel="noopener" aria-label="GitHub">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 .5C5.73.5.5 5.74.5 12.02c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.78 1.2 1.78 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.07 0 0 .97-.31 3.18 1.18.92-.26 1.9-.39 2.88-.39s1.96.13 2.88.39c2.2-1.49 3.17-1.18 3.17-1.18.64 1.6.24 2.78.12 3.07.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.41-5.26 5.69.41.36.77 1.07.77 2.16 0 1.56-.01 2.82-.01 3.21 0 .31.21.67.8.56A11.52 11.52 0 0 0 23.5 12.02C23.5 5.74 18.27.5 12 .5z"/>
+      </svg>
+    </a>
+    <a href="https://x.com/harin_ramesh" target="_blank" rel="noopener" aria-label="X">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M18.244 2H21.5l-7.5 8.57L23 22h-6.83l-5.35-6.99L4.6 22H1.34l8.04-9.19L1 2h7l4.84 6.4L18.244 2zm-2.4 18h1.89L7.25 4H5.22l10.624 16z"/>
+      </svg>
+    </a>
+    <a href="mailto:iamharinramesh@gmail.com" aria-label="Email">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2"/>
+        <path d="M3 6l9 7 9-7"/>
+      </svg>
+    </a>
+    <a href="/feed.xml" aria-label="RSS feed">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M6.18 17.82a2.18 2.18 0 1 1-4.36 0 2.18 2.18 0 0 1 4.36 0zM4 4.44v3.1a12.46 12.46 0 0 1 12.46 12.46h3.1C19.56 11.67 12.33 4.44 4 4.44zm0 5.82v3.1a6.64 6.64 0 0 1 6.64 6.64h3.1A9.74 9.74 0 0 0 4 10.26z"/>
+      </svg>
+    </a>
+  </div>
+</header>
+
+
+      <div class="page-row">
+        <div class="page-col">
+          <article class="post">
+  
+  <header class="post-header">
+    <time datetime="2026-11-16 00:00:00 +0530" class="post-date">Nov 16, 2026</time>
+    <h1 class="post-title">Is a Read-Write Lock Really Faster Than a Mutex?</h1>
+  </header>
+  
+
+  <div class="post-content">
+    <p><br /><br />
+<img src="/assets/is-rwlock-really-faster-than-mutex/cover.png" alt="A padlock and chain securing a metal gate" />
+<br /><br /></p>
+
+<p>Here’s a piece of advice almost every programmer has heard:</p>
+
+<p>If your data is read far more often than it is written, use a read-write lock instead of a mutex.</p>
+
+<p>The reasoning sounds airtight. A mutex lets only one thread in at a time. A read-write lock lets <em>any number</em> of readers in at the same time, and only makes writers wait. So with 16 threads all reading, a read-write lock should be up to 16x faster.</p>
+
+<p>I wrote a small benchmark to check. Sixteen threads, zero writers, a critical section that does nothing but read one shared integer.</p>
+
+<p>The read-write lock was <strong>not</strong> 16x faster.</p>
+
+<p>It was about the same speed as the mutex. With one thread it was actually <em>slower</em>.</p>
+
+<p>To understand why, we need to stop thinking about locks as an idea and start thinking about what the hardware is doing.</p>
+
+<h2 id="the-experiment">The experiment</h2>
+
+<p>The setup is simple. N threads, each running a tight loop for one second: take the lock, read a shared value, release the lock. That’s it. We do this two ways: with Rust’s <code class="language-plaintext highlighter-rouge">std::sync::Mutex</code>, and with <code class="language-plaintext highlighter-rouge">std::sync::RwLock</code>, taking only read locks so no writer ever runs.</p>
+
+<p>The heart of it is just this loop:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">let</span> <span class="n">counter</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">Mutex</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+
+<span class="k">loop</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">counter</span><span class="nf">.lock</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+    <span class="nn">std</span><span class="p">::</span><span class="nn">hint</span><span class="p">::</span><span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>And the read-write lock version is the same loop with <code class="language-plaintext highlighter-rouge">RwLock</code> and <code class="language-plaintext highlighter-rouge">.read()</code> instead of <code class="language-plaintext highlighter-rouge">.lock()</code>.</p>
+
+<p>Here’s the whole program:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Run: cargo run --release</span>
+
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">hint</span><span class="p">::</span><span class="n">black_box</span><span class="p">;</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">sync</span><span class="p">::</span><span class="nn">atomic</span><span class="p">::{</span><span class="n">AtomicBool</span><span class="p">,</span> <span class="n">Ordering</span><span class="p">};</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">sync</span><span class="p">::{</span><span class="nb">Arc</span><span class="p">,</span> <span class="n">Mutex</span><span class="p">,</span> <span class="n">RwLock</span><span class="p">};</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="n">thread</span><span class="p">;</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">time</span><span class="p">::</span><span class="n">Duration</span><span class="p">;</span>
+
+<span class="c1">// Each thread's counter is aligned to its own 128-byte block,</span>
+<span class="c1">// so the counters themselves never share a cache line.</span>
+<span class="nd">#[repr(align(</span><span class="mi">128</span><span class="nd">))]</span>
+<span class="k">struct</span> <span class="nf">Padded</span><span class="p">(</span><span class="nb">u64</span><span class="p">);</span>
+
+<span class="c1">// Runs `body` in a loop on `threads` threads for one second.</span>
+<span class="c1">// Returns total operations across all threads, in millions.</span>
+<span class="k">fn</span> <span class="n">run</span><span class="o">&lt;</span><span class="n">F</span><span class="p">:</span> <span class="nf">Fn</span><span class="p">()</span> <span class="o">+</span> <span class="nb">Sync</span><span class="o">&gt;</span><span class="p">(</span><span class="n">threads</span><span class="p">:</span> <span class="nb">usize</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">F</span><span class="p">)</span> <span class="k">-&gt;</span> <span class="nb">f64</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">go</span> <span class="o">=</span> <span class="nn">AtomicBool</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="k">false</span><span class="p">);</span>
+    <span class="k">let</span> <span class="n">stop</span> <span class="o">=</span> <span class="nn">AtomicBool</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="k">false</span><span class="p">);</span>
+
+    <span class="k">let</span> <span class="n">total</span><span class="p">:</span> <span class="nb">u64</span> <span class="o">=</span> <span class="nn">thread</span><span class="p">::</span><span class="nf">scope</span><span class="p">(|</span><span class="n">s</span><span class="p">|</span> <span class="p">{</span>
+        <span class="k">let</span> <span class="n">handles</span><span class="p">:</span> <span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="o">&gt;</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span><span class="o">..</span><span class="n">threads</span><span class="p">)</span>
+            <span class="nf">.map</span><span class="p">(|</span><span class="n">_</span><span class="p">|</span> <span class="p">{</span>
+                <span class="k">let</span> <span class="p">(</span><span class="n">go</span><span class="p">,</span> <span class="n">stop</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span> <span class="o">=</span> <span class="p">(</span><span class="o">&amp;</span><span class="n">go</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">stop</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">body</span><span class="p">);</span>
+                <span class="n">s</span><span class="nf">.spawn</span><span class="p">(</span><span class="k">move</span> <span class="p">||</span> <span class="p">{</span>
+                    <span class="k">while</span> <span class="o">!</span><span class="n">go</span><span class="nf">.load</span><span class="p">(</span><span class="nn">Ordering</span><span class="p">::</span><span class="n">Acquire</span><span class="p">)</span> <span class="p">{}</span> <span class="c1">// start all threads together</span>
+                    <span class="k">let</span> <span class="k">mut</span> <span class="n">n</span> <span class="o">=</span> <span class="nf">Padded</span><span class="p">(</span><span class="mi">0</span><span class="p">);</span>
+                    <span class="k">while</span> <span class="o">!</span><span class="n">stop</span><span class="nf">.load</span><span class="p">(</span><span class="nn">Ordering</span><span class="p">::</span><span class="n">Relaxed</span><span class="p">)</span> <span class="p">{</span>
+                        <span class="nf">body</span><span class="p">();</span>
+                        <span class="n">n</span><span class="na">.0</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span>
+                    <span class="p">}</span>
+                    <span class="n">n</span><span class="na">.0</span>
+                <span class="p">})</span>
+            <span class="p">})</span>
+            <span class="nf">.collect</span><span class="p">();</span>
+
+        <span class="n">go</span><span class="nf">.store</span><span class="p">(</span><span class="k">true</span><span class="p">,</span> <span class="nn">Ordering</span><span class="p">::</span><span class="n">Release</span><span class="p">);</span>
+        <span class="nn">thread</span><span class="p">::</span><span class="nf">sleep</span><span class="p">(</span><span class="nn">Duration</span><span class="p">::</span><span class="nf">from_secs</span><span class="p">(</span><span class="mi">1</span><span class="p">));</span>
+        <span class="n">stop</span><span class="nf">.store</span><span class="p">(</span><span class="k">true</span><span class="p">,</span> <span class="nn">Ordering</span><span class="p">::</span><span class="n">Relaxed</span><span class="p">);</span>
+        <span class="n">handles</span><span class="nf">.into_iter</span><span class="p">()</span><span class="nf">.map</span><span class="p">(|</span><span class="n">h</span><span class="p">|</span> <span class="n">h</span><span class="nf">.join</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">())</span><span class="nf">.sum</span><span class="p">()</span>
+    <span class="p">});</span>
+
+    <span class="n">total</span> <span class="k">as</span> <span class="nb">f64</span> <span class="o">/</span> <span class="mf">1e6</span>
+<span class="p">}</span>
+
+<span class="k">fn</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">mutex</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">Mutex</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+    <span class="k">let</span> <span class="n">rwlock</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">RwLock</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+
+    <span class="nd">println!</span><span class="p">(</span><span class="s">"{:&gt;7} {:&gt;10} {:&gt;10}"</span><span class="p">,</span> <span class="s">"threads"</span><span class="p">,</span> <span class="s">"mutex"</span><span class="p">,</span> <span class="s">"rwlock"</span><span class="p">);</span>
+    <span class="k">for</span> <span class="n">t</span> <span class="k">in</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">]</span> <span class="p">{</span>
+        <span class="c1">// Mutex: only one thread inside at a time.</span>
+        <span class="k">let</span> <span class="n">m</span> <span class="o">=</span> <span class="nf">run</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">||</span> <span class="p">{</span>
+            <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">mutex</span><span class="nf">.lock</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+            <span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+        <span class="p">});</span>
+        <span class="c1">// Read-write lock: readers only, so all threads can be inside at once.</span>
+        <span class="k">let</span> <span class="n">r</span> <span class="o">=</span> <span class="nf">run</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">||</span> <span class="p">{</span>
+            <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">rwlock</span><span class="nf">.read</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+            <span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+        <span class="p">});</span>
+        <span class="nd">println!</span><span class="p">(</span><span class="s">"{t:&gt;7} {m:&gt;10.1} {r:&gt;10.1}"</span><span class="p">);</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Each run counts the total number of lock-read-unlock cycles across all threads. This ran on a 12th Gen Intel i5-1240P (12 cores, 16 hardware threads), built in release mode. I ran it three times; the table shows the median.</p>
+
+<p>Total throughput, in millions of operations per second:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: right">Threads</th>
+      <th style="text-align: right">Mutex</th>
+      <th style="text-align: right">RW lock (read only)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: right">1</td>
+      <td style="text-align: right">94</td>
+      <td style="text-align: right">69</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">2</td>
+      <td style="text-align: right">26</td>
+      <td style="text-align: right">23</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">4</td>
+      <td style="text-align: right">13</td>
+      <td style="text-align: right">16</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">8</td>
+      <td style="text-align: right">10</td>
+      <td style="text-align: right">12</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">16</td>
+      <td style="text-align: right">9</td>
+      <td style="text-align: right">10</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Look at what happens going from one thread to two.</p>
+
+<p>Both locks don’t just stop scaling. They get <strong>about 3x slower in total</strong>: two threads together do far less work than one thread alone. And it keeps getting worse as we add threads. At 16 threads, both locks manage about a tenth of what a single thread did on its own.</p>
+
+<p>The read-write lock column was also noisy. Across the three runs, its 4-thread number ranged from 12 to 18 while the mutex barely moved. Either way, the two locks end up in the same place.</p>
+
+<p>The readers never block each other. Nobody ever waits for a writer. So where did the performance go?</p>
+
+<h2 id="what-a-read-write-lock-actually-does">What a read-write lock actually does</h2>
+
+<p>Strip away the API, and a read-write lock is mostly a counter.</p>
+
+<p>When a reader enters, it increments the reader count. When it leaves, it decrements it. A writer waits until that count is zero and then sets a flag so no new readers get in.</p>
+
+<p>So a “read lock” is not a read. It is <strong>two atomic writes</strong> to a shared memory location — one on the way in, one on the way out.</p>
+
+<p>A mutex does exactly the same thing: an atomic write to grab the lock, a write to release it.</p>
+
+<p>Notice what that means. There is one lock, so there is one counter, and it lives at one address in memory. Every thread in our benchmark, whether it takes the mutex or a “shared” read lock, is writing to that <em>same few bytes</em>, millions of times a second.</p>
+
+<p>You might think that’s fine. It’s just one integer, and an atomic increment is a single instruction. But the cores don’t share one copy of memory. Each core works on its own private copy of that integer, kept in its own cache. When one core writes, every other core’s copy goes stale, and the CPU has to sort that out before the next core can write.</p>
+
+<p>That sorting-out is the expensive part. To see why, we need a quick look at how CPU caches work.</p>
+
+<h2 id="a-quick-detour-cache-coherence">A quick detour: cache coherence</h2>
+
+<p>Every core has its own private caches (L1 and L2). Memory is moved between caches in fixed-size chunks called <strong>cache lines</strong>, usually 64 bytes.</p>
+
+<p>If two cores both have a copy of the same cache line, someone has to make sure they agree on what’s in it. That’s the job of the <strong>cache coherence protocol</strong>. Most modern CPUs use a variant of <strong>MESI</strong>, where each cache line in each core is in one of four states:</p>
+
+<ul>
+  <li><strong>Modified</strong> — I have the only copy, and I’ve changed it.</li>
+  <li><strong>Exclusive</strong> — I have the only copy, and it’s clean.</li>
+  <li><strong>Shared</strong> — Several cores have a read-only copy.</li>
+  <li><strong>Invalid</strong> — My copy is stale; I can’t use it.</li>
+</ul>
+
+<p>The key rule is this:</p>
+
+<p><strong>Many cores can read a cache line at the same time. Only one core can write to it.</strong></p>
+
+<p>To write, a core must first get the line in the Modified or Exclusive state. That means sending a message to every other core that holds a copy and telling them to invalidate it. Then the next core that wants to touch the line has to fetch it back — from the other core’s cache, not from its own.</p>
+
+<p>This is called <strong>cache line bouncing</strong>. The line ping-pongs from core to core, and each hop costs tens to hundreds of cycles depending on how far apart the cores are. On a multi-socket server, crossing sockets is much worse.</p>
+
+<h2 id="putting-it-together">Putting it together</h2>
+
+<p>Now replay what happens when 16 threads take a read lock:</p>
+
+<ol>
+  <li>Core 0 wants to increment the reader count. It grabs the cache line in Modified state.</li>
+  <li>Core 1 wants to increment the reader count. It has to invalidate core 0’s copy and pull the line over.</li>
+  <li>Core 0 wants to decrement the count on the way out. It has to pull the line back.</li>
+  <li>Repeat, for every core, twice per critical section.</li>
+</ol>
+
+<p>The readers are <em>logically</em> parallel. Nobody is waiting on anybody. But <em>physically</em>, every single read lock acquisition is serialized on one cache line, because every reader writes to it.</p>
+
+<p>The read-write lock promised that readers don’t interfere with each other. Cache coherence says: if you write to shared memory, you interfere with everyone.</p>
+
+<p>Compare that with threads that only <em>read</em> a shared value and never write to it. The line can sit in the Shared state in all 16 caches at once. No invalidations, no bouncing. That’s what the read-write lock was supposed to give us, and what its reader count takes away.</p>
+
+<h2 id="why-the-rw-lock-is-slower-with-one-thread">Why the RW lock is slower with one thread</h2>
+
+<p>There’s a second, smaller cost. A read-write lock does more bookkeeping than a mutex: it has to check for waiting writers, handle writer preference, and track the reader count. A plain mutex in the uncontended case is about as simple as synchronization gets: one compare-and-swap in, one store out.</p>
+
+<p>With one thread there’s no coherence traffic at all, so this extra bookkeeping is all you see: 69M ops/sec vs 94M.</p>
+
+<h2 id="so-when-does-a-read-write-lock-win">So when <em>does</em> a read-write lock win?</h2>
+
+<p>This benchmark is a worst case: the critical section is so short that the lock <em>is</em> the whole workload.</p>
+
+<p>If readers do real work while holding the lock, the read-write lock does pull ahead of the mutex. With a mutex, readers truly take turns doing that work. With a read-write lock, the work itself overlaps.</p>
+
+<p>But the reader count still lives on one cache line, and every reader still writes to it twice. The longer the critical section, the smaller a fraction of the time goes to bouncing that line around, but it never goes away. Add enough cores and the bouncing wins again.</p>
+
+<p>So the honest rule is:</p>
+
+<p><strong>A read-write lock helps when the time spent <em>inside</em> the critical section is large compared to the cost of moving one cache line between cores.</strong></p>
+
+<p>If your critical section is a hash map lookup or reading a few fields, which is the common case, it usually isn’t. The lock is the bottleneck, and a read-write lock is still a lock that writes to shared memory.</p>
+
+<h2 id="what-to-do-instead">What to do instead</h2>
+
+<p>If you have a truly read-mostly workload and you need it to scale, the fix is to <strong>stop readers from writing to shared memory</strong>. A few ways people do this:</p>
+
+<ul>
+  <li><strong>Per-core / distributed reader counts.</strong> Give each core its own reader counter on its own cache line. Readers only touch their own line; the rare writer has to visit all of them. Linux’s <code class="language-plaintext highlighter-rouge">percpu_rw_semaphore</code> and “big reader” locks work this way.</li>
+  <li><strong>Sequence locks (seqlocks).</strong> Readers don’t write anything. They read a version number, read the data, and read the version number again. If it changed, they retry. Writers bump the version. Great for small data that’s rarely updated. The Linux kernel uses this for the system clock.</li>
+  <li><strong>RCU (Read-Copy-Update).</strong> Readers just read a pointer, with no atomic writes at all. Writers make a new copy, swap the pointer, and free the old version once all readers are done with it. This is how Linux handles many of its hottest read-mostly data structures.</li>
+  <li><strong>Just don’t share.</strong> Sometimes the best answer is to give each thread its own copy and sync occasionally.</li>
+</ul>
+
+<p>Each of these makes writes more expensive in exchange for making reads free. That’s the trade a read-write lock <em>claims</em> to make, but it can’t, because its readers still write.</p>
+
+<h2 id="the-takeaway">The takeaway</h2>
+
+<p>“Readers don’t block each other” is a statement about <strong>logic</strong>. Performance is decided by <strong>hardware</strong>.</p>
+
+<p>And on modern hardware, the important question isn’t “how many threads can hold this lock at once?” It’s “how many cores are writing to this cache line?”</p>
+
+<p>For a read-write lock, the answer is: every reader.</p>
+
+<p><br /></p>
+
+<p><em>If you want to try this yourself, grab the program above, drop it into a new Cargo project, and run <code class="language-plaintext highlighter-rouge">cargo run --release</code>. Your numbers will differ by CPU, especially on multi-socket machines, where cache lines have to cross sockets and things get much worse.</em></p>
+
+<p><em>Inspired by <a href="https://www.youtube.com/watch?v=tND-wBBZ8RY">The Cost of Concurrency Coordination with Jon Gjengset</a>, a Jane Street talk.</em></p>
+
+  </div>
+</article>
+
+
+
+<div class="pagination">
+  
+  
+    <a href="/2026-08-20/how-we-made-computers-faster" class="right arrow">&#8594;</a>
+  
+
+  <a href="#" class="top">Top</a>
+</div>
+
+        </div>
+        
+<nav class="side-nav">
+  <a href="/">Home</a>
+  <a href="/posts/" class="active">Blogs</a>
+</nav>
+
+      </div>
+    </main>
+
+    <footer>
+  <span>&copy; Harin, <time datetime="2026-11-29 12:44:25 +0530">2026</time></span>
+</footer>
+
+  </body>
+</html>

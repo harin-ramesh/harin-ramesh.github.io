@@ -6,7 +6,7 @@ tags: ComputerArchitecture Hardware Parallelism
 ---
 
 <br /><br />
-![A timeline of CPU parallelism: single-cycle execution, pipelining, superscalar and out-of-order, SIMD, multicore, and SMT](/assets/how-we-made-computers-faster/cover.jpg)
+![A timeline of CPU parallelism: single-cycle execution, pipelining, superscalar and out-of-order, SIMD, multicore, and SMT](/assets/how-we-made-computers-faster/cover.png)
 <br /><br />
 
 Computing history can be viewed as one long attempt to answer a simple question:

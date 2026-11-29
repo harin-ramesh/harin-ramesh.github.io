@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>From fork() to execv(): How Pipes Connect Commands in Linux | Harin</title>
+<meta name="generator" content="Jekyll v4.4.1" />
+<meta property="og:title" content="From fork() to execv(): How Pipes Connect Commands in Linux" />
+<meta name="author" content="Harin" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="My little place in the internet" />
+<meta property="og:description" content="My little place in the internet" />
+<link rel="canonical" href="http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux" />
+<meta property="og:url" content="http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux" />
+<meta property="og:site_name" content="Harin" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2024-10-26T00:00:00+05:30" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="From fork() to execv(): How Pipes Connect Commands in Linux" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Harin"},"dateModified":"2024-10-26T00:00:00+05:30","datePublished":"2024-10-26T00:00:00+05:30","description":"My little place in the internet","headline":"From fork() to execv(): How Pipes Connect Commands in Linux","mainEntityOfPage":{"@type":"WebPage","@id":"http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux"},"url":"http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux"}</script>
+<!-- End Jekyll SEO tag -->
+
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="/assets/main.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Caveat:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+
+  <!-- RSS -->
+  <link type="application/atom+xml" rel="alternate" href="http://localhost:4000/feed.xml" title="Harin" />
+
+  <!-- Google Analytics-->
+  
+</head>
+
+
+  <body class="layout-post">
+    <main>
+      <header class="hero">
+  <a href="/" class="hero-name-link">
+    <h1 class="hero-name">Harin</h1>
+  </a>
+  <div class="hero-socials">
+    <a href="https://github.com/harin-ramesh" target="_blank" rel="noopener" aria-label="GitHub">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 .5C5.73.5.5 5.74.5 12.02c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.78 1.2 1.78 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.07 0 0 .97-.31 3.18 1.18.92-.26 1.9-.39 2.88-.39s1.96.13 2.88.39c2.2-1.49 3.17-1.18 3.17-1.18.64 1.6.24 2.78.12 3.07.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.41-5.26 5.69.41.36.77 1.07.77 2.16 0 1.56-.01 2.82-.01 3.21 0 .31.21.67.8.56A11.52 11.52 0 0 0 23.5 12.02C23.5 5.74 18.27.5 12 .5z"/>
+      </svg>
+    </a>
+    <a href="https://x.com/harin_ramesh" target="_blank" rel="noopener" aria-label="X">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M18.244 2H21.5l-7.5 8.57L23 22h-6.83l-5.35-6.99L4.6 22H1.34l8.04-9.19L1 2h7l4.84 6.4L18.244 2zm-2.4 18h1.89L7.25 4H5.22l10.624 16z"/>
+      </svg>
+    </a>
+    <a href="mailto:iamharinramesh@gmail.com" aria-label="Email">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2"/>
+        <path d="M3 6l9 7 9-7"/>
+      </svg>
+    </a>
+    <a href="/feed.xml" aria-label="RSS feed">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M6.18 17.82a2.18 2.18 0 1 1-4.36 0 2.18 2.18 0 0 1 4.36 0zM4 4.44v3.1a12.46 12.46 0 0 1 12.46 12.46h3.1C19.56 11.67 12.33 4.44 4 4.44zm0 5.82v3.1a6.64 6.64 0 0 1 6.64 6.64h3.1A9.74 9.74 0 0 0 4 10.26z"/>
+      </svg>
+    </a>
+  </div>
+</header>
+
+
+      <div class="page-row">
+        <div class="page-col">
+          <article class="post">
+  
+  <header class="post-header">
+    <time datetime="2024-10-26 00:00:00 +0530" class="post-date">Oct 26, 2024</time>
+    <h1 class="post-title">From fork() to execv(): How Pipes Connect Commands in Linux</h1>
+  </header>
+  
+
+  <div class="post-content">
+    <p><br /><br />
+<img src="/assets/how-pipes-connect-commands-in-linux/cover.png" alt="A terminal running cat test.txt | grep &quot;hello&quot;" />
+<br /><br /></p>
+
+<p>If you’ve ever run something like <code class="language-plaintext highlighter-rouge">ls | wc</code> in a Unix-like terminal, you’ve used one of the most elegant features in Linux — <strong>pipes</strong> (<code class="language-plaintext highlighter-rouge">|</code>).</p>
+
+<p>They let you chain commands together, sending the output of one command straight into another’s input.
+But how does that actually work under the hood? Let’s dig in.</p>
+
+<hr />
+
+<h2 id="how-bash-executes-a-command">How Bash Executes a Command</h2>
+
+<p>When you type a simple command like <code class="language-plaintext highlighter-rouge">ls</code> and hit Enter, Bash does a few things behind the scenes:</p>
+
+<ol>
+  <li><strong>Forks itself</strong> using the <code class="language-plaintext highlighter-rouge">fork()</code> system call.
+This creates a <em>child process</em> — an almost exact copy of the Bash process.</li>
+  <li>Both parent and child now share the same <strong>file descriptor table</strong>, a key data structure we’ll return to soon.</li>
+  <li>The child then calls <code class="language-plaintext highlighter-rouge">execv()</code> to replace its process image with the <code class="language-plaintext highlighter-rouge">ls</code> program.
+Essentially, the child <em>becomes</em> <code class="language-plaintext highlighter-rouge">ls</code>.</li>
+  <li>The parent (Bash) waits for it to finish using <code class="language-plaintext highlighter-rouge">wait()</code>.</li>
+</ol>
+
+<hr />
+
+<h2 id="file-descriptors-101">File Descriptors 101</h2>
+
+<p>Every open file or resource in Linux — files, sockets, devices — is represented by an integer called a <strong>file descriptor</strong>.
+These are indexes into the process’s <em>file descriptor table</em>, which holds references to kernel-level <strong>file description objects</strong> (the real data about the open file).</p>
+
+<p>Since those file descriptions live in the kernel, they can be <em>shared</em> between processes.</p>
+
+<hr />
+
+<h2 id="standard-file-descriptors">Standard File Descriptors</h2>
+
+<p>Every process starts with three standard descriptors:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>FD</th>
+      <th>Name</th>
+      <th>Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>0</td>
+      <td>stdin</td>
+      <td>Input stream (usually keyboard)</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>stdout</td>
+      <td>Output stream (usually terminal)</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>stderr</td>
+      <td>Error stream (usually terminal)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A new process inherits <em>copies</em> of its parent’s file descriptors, each referring to the same underlying open files. Standard descriptors are usually attached to your terminal during interactive sessions.</p>
+
+<hr />
+
+<h2 id="bringing-it-all-together">Bringing It All Together</h2>
+
+<p>Now, imagine Bash forks <em>two</em> child processes — one for <code class="language-plaintext highlighter-rouge">ls</code>, another for <code class="language-plaintext highlighter-rouge">wc</code>.
+By default, both children share the same stdin and stdout as the shell.
+But we can connect them using a pipe.</p>
+
+<p>When Bash calls <code class="language-plaintext highlighter-rouge">pipe()</code>, it gets back <strong>two file descriptors</strong>:</p>
+
+<ul>
+  <li>One for reading</li>
+  <li>One for writing</li>
+</ul>
+
+<p>Here’s the key trick:
+Bash creates the pipe <strong>before</strong> forking the two children.
+That way, both new processes inherit the pipe’s file descriptors.</p>
+
+<hr />
+
+<h2 id="wiring-up-the-pipe">Wiring Up the Pipe</h2>
+
+<p>Bash then rearranges the file descriptors so data flows the right way:</p>
+
+<ol>
+  <li>In the first child (<code class="language-plaintext highlighter-rouge">ls</code>), Bash makes <strong>stdout (fd 1)</strong> point to the <strong>pipe’s write end</strong>.</li>
+  <li>In the second child (<code class="language-plaintext highlighter-rouge">wc</code>), Bash makes <strong>stdin (fd 0)</strong> point to the <strong>pipe’s read end</strong>.</li>
+</ol>
+
+<p>After that setup, each child calls <code class="language-plaintext highlighter-rouge">execv()</code> to run its command:</p>
+
+<ul>
+  <li>The first one becomes <code class="language-plaintext highlighter-rouge">ls</code></li>
+  <li>The second one becomes <code class="language-plaintext highlighter-rouge">wc</code></li>
+</ul>
+
+<p>Now, <code class="language-plaintext highlighter-rouge">ls</code> writes its output to the pipe — which <code class="language-plaintext highlighter-rouge">wc</code> reads as input.</p>
+
+<hr />
+
+<h2 id="putting-it-all-together-ls--wc">Putting It All Together: <code class="language-plaintext highlighter-rouge">ls | wc</code></h2>
+
+<p>Here’s what happens in sequence:</p>
+
+<ol>
+  <li>Bash creates a pipe (two file descriptors).</li>
+  <li>Bash forks two children.</li>
+  <li>Child #1: replaces its <code class="language-plaintext highlighter-rouge">stdout</code> (fd 1) with the pipe’s write end → becomes <code class="language-plaintext highlighter-rouge">ls</code>.</li>
+  <li>Child #2: replaces its <code class="language-plaintext highlighter-rouge">stdin</code> (fd 0) with the pipe’s read end → becomes <code class="language-plaintext highlighter-rouge">wc</code>.</li>
+  <li>The pipe connects <code class="language-plaintext highlighter-rouge">ls</code> → <code class="language-plaintext highlighter-rouge">wc</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">ls</code> writes filenames into the pipe; <code class="language-plaintext highlighter-rouge">wc</code> reads and counts them.</li>
+</ol>
+
+<p>And that’s how one of the most powerful shell features works — all built on simple system calls: <code class="language-plaintext highlighter-rouge">fork()</code>, <code class="language-plaintext highlighter-rouge">execv()</code>, and <code class="language-plaintext highlighter-rouge">pipe()</code>.</p>
+
+<hr />
+
+<h2 id="summary">Summary</h2>
+
+<p>The magic of <code class="language-plaintext highlighter-rouge">ls | wc</code> boils down to:</p>
+
+<ul>
+  <li>Shared file descriptors</li>
+  <li>Kernel-level pipes</li>
+  <li>Clever use of process inheritance</li>
+</ul>
+
+<p>Together, they create a lightweight but powerful communication channel between processes — the foundation of Unix pipelines.</p>
+
+<hr />
+
+<p><a href="https://gist.github.com/harin-ramesh/bd98d7975c1ed71dabf856cb9e081568">Check out this code snippet to see how the idea discussed above can be implemented!</a></p>
+
+  </div>
+</article>
+
+
+
+<div class="pagination">
+  
+    <a href="/2026-08-20/how-we-made-computers-faster" class="left arrow">&#8592;</a>
+  
+  
+    <a href="/2023-02-18/math-behind-backpropogation" class="right arrow">&#8594;</a>
+  
+
+  <a href="#" class="top">Top</a>
+</div>
+
+        </div>
+        
+<nav class="side-nav">
+  <a href="/">Home</a>
+  <a href="/posts/" class="active">Blogs</a>
+</nav>
+
+      </div>
+    </main>
+
+    <footer>
+  <span>&copy; Harin, <time datetime="2026-11-29 12:44:25 +0530">2026</time></span>
+</footer>
+
+  </body>
+</html>

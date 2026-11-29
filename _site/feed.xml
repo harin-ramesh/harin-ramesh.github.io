@@ -1,5 +1,254 @@
-<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="4.4.1">Jekyll</generator><link href="https://harin.in/feed.xml" rel="self" type="application/atom+xml" /><link href="https://harin.in/" rel="alternate" type="text/html" /><updated>2026-08-27T14:22:02+05:30</updated><id>https://harin.in/feed.xml</id><title type="html">Harin</title><subtitle>My little place in the internet</subtitle><author><name>Harin</name><email>iamharinramesh@gmail.com</email></author><entry><title type="html">How We Made Computers Faster</title><link href="https://harin.in/2026-08-20/how-we-made-computers-faster" rel="alternate" type="text/html" title="How We Made Computers Faster" /><published>2026-08-20T00:00:00+05:30</published><updated>2026-08-20T00:00:00+05:30</updated><id>https://harin.in/2026-08-20/how-we-made-computers-faster</id><content type="html" xml:base="https://harin.in/2026-08-20/how-we-made-computers-faster"><![CDATA[<p><br /><br />
-<img src="/assets/how-we-made-computers-faster/cover.jpg" alt="A timeline of CPU parallelism: single-cycle execution, pipelining, superscalar and out-of-order, SIMD, multicore, and SMT" />
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="4.4.1">Jekyll</generator><link href="http://localhost:4000/feed.xml" rel="self" type="application/atom+xml" /><link href="http://localhost:4000/" rel="alternate" type="text/html" /><updated>2026-11-29T12:44:25+05:30</updated><id>http://localhost:4000/feed.xml</id><title type="html">Harin</title><subtitle>My little place in the internet</subtitle><author><name>Harin</name><email>iamharinramesh@gmail.com</email></author><entry><title type="html">Is a Read-Write Lock Really Faster Than a Mutex?</title><link href="http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex" rel="alternate" type="text/html" title="Is a Read-Write Lock Really Faster Than a Mutex?" /><published>2026-11-16T00:00:00+05:30</published><updated>2026-11-16T00:00:00+05:30</updated><id>http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex</id><content type="html" xml:base="http://localhost:4000/2026-11-16/is-rwlock-really-faster-than-mutex"><![CDATA[<p><br /><br />
+<img src="/assets/is-rwlock-really-faster-than-mutex/cover.png" alt="A padlock and chain securing a metal gate" />
+<br /><br /></p>
+
+<p>Here’s a piece of advice almost every programmer has heard:</p>
+
+<p>If your data is read far more often than it is written, use a read-write lock instead of a mutex.</p>
+
+<p>The reasoning sounds airtight. A mutex lets only one thread in at a time. A read-write lock lets <em>any number</em> of readers in at the same time, and only makes writers wait. So with 16 threads all reading, a read-write lock should be up to 16x faster.</p>
+
+<p>I wrote a small benchmark to check. Sixteen threads, zero writers, a critical section that does nothing but read one shared integer.</p>
+
+<p>The read-write lock was <strong>not</strong> 16x faster.</p>
+
+<p>It was about the same speed as the mutex. With one thread it was actually <em>slower</em>.</p>
+
+<p>To understand why, we need to stop thinking about locks as an idea and start thinking about what the hardware is doing.</p>
+
+<h2 id="the-experiment">The experiment</h2>
+
+<p>The setup is simple. N threads, each running a tight loop for one second: take the lock, read a shared value, release the lock. That’s it. We do this two ways: with Rust’s <code class="language-plaintext highlighter-rouge">std::sync::Mutex</code>, and with <code class="language-plaintext highlighter-rouge">std::sync::RwLock</code>, taking only read locks so no writer ever runs.</p>
+
+<p>The heart of it is just this loop:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">let</span> <span class="n">counter</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">Mutex</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+
+<span class="k">loop</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">counter</span><span class="nf">.lock</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+    <span class="nn">std</span><span class="p">::</span><span class="nn">hint</span><span class="p">::</span><span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>And the read-write lock version is the same loop with <code class="language-plaintext highlighter-rouge">RwLock</code> and <code class="language-plaintext highlighter-rouge">.read()</code> instead of <code class="language-plaintext highlighter-rouge">.lock()</code>.</p>
+
+<p>Here’s the whole program:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Run: cargo run --release</span>
+
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">hint</span><span class="p">::</span><span class="n">black_box</span><span class="p">;</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">sync</span><span class="p">::</span><span class="nn">atomic</span><span class="p">::{</span><span class="n">AtomicBool</span><span class="p">,</span> <span class="n">Ordering</span><span class="p">};</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">sync</span><span class="p">::{</span><span class="nb">Arc</span><span class="p">,</span> <span class="n">Mutex</span><span class="p">,</span> <span class="n">RwLock</span><span class="p">};</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="n">thread</span><span class="p">;</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">time</span><span class="p">::</span><span class="n">Duration</span><span class="p">;</span>
+
+<span class="c1">// Each thread's counter is aligned to its own 128-byte block,</span>
+<span class="c1">// so the counters themselves never share a cache line.</span>
+<span class="nd">#[repr(align(</span><span class="mi">128</span><span class="nd">))]</span>
+<span class="k">struct</span> <span class="nf">Padded</span><span class="p">(</span><span class="nb">u64</span><span class="p">);</span>
+
+<span class="c1">// Runs `body` in a loop on `threads` threads for one second.</span>
+<span class="c1">// Returns total operations across all threads, in millions.</span>
+<span class="k">fn</span> <span class="n">run</span><span class="o">&lt;</span><span class="n">F</span><span class="p">:</span> <span class="nf">Fn</span><span class="p">()</span> <span class="o">+</span> <span class="nb">Sync</span><span class="o">&gt;</span><span class="p">(</span><span class="n">threads</span><span class="p">:</span> <span class="nb">usize</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">F</span><span class="p">)</span> <span class="k">-&gt;</span> <span class="nb">f64</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">go</span> <span class="o">=</span> <span class="nn">AtomicBool</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="k">false</span><span class="p">);</span>
+    <span class="k">let</span> <span class="n">stop</span> <span class="o">=</span> <span class="nn">AtomicBool</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="k">false</span><span class="p">);</span>
+
+    <span class="k">let</span> <span class="n">total</span><span class="p">:</span> <span class="nb">u64</span> <span class="o">=</span> <span class="nn">thread</span><span class="p">::</span><span class="nf">scope</span><span class="p">(|</span><span class="n">s</span><span class="p">|</span> <span class="p">{</span>
+        <span class="k">let</span> <span class="n">handles</span><span class="p">:</span> <span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="o">&gt;</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span><span class="o">..</span><span class="n">threads</span><span class="p">)</span>
+            <span class="nf">.map</span><span class="p">(|</span><span class="n">_</span><span class="p">|</span> <span class="p">{</span>
+                <span class="k">let</span> <span class="p">(</span><span class="n">go</span><span class="p">,</span> <span class="n">stop</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span> <span class="o">=</span> <span class="p">(</span><span class="o">&amp;</span><span class="n">go</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">stop</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">body</span><span class="p">);</span>
+                <span class="n">s</span><span class="nf">.spawn</span><span class="p">(</span><span class="k">move</span> <span class="p">||</span> <span class="p">{</span>
+                    <span class="k">while</span> <span class="o">!</span><span class="n">go</span><span class="nf">.load</span><span class="p">(</span><span class="nn">Ordering</span><span class="p">::</span><span class="n">Acquire</span><span class="p">)</span> <span class="p">{}</span> <span class="c1">// start all threads together</span>
+                    <span class="k">let</span> <span class="k">mut</span> <span class="n">n</span> <span class="o">=</span> <span class="nf">Padded</span><span class="p">(</span><span class="mi">0</span><span class="p">);</span>
+                    <span class="k">while</span> <span class="o">!</span><span class="n">stop</span><span class="nf">.load</span><span class="p">(</span><span class="nn">Ordering</span><span class="p">::</span><span class="n">Relaxed</span><span class="p">)</span> <span class="p">{</span>
+                        <span class="nf">body</span><span class="p">();</span>
+                        <span class="n">n</span><span class="na">.0</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span>
+                    <span class="p">}</span>
+                    <span class="n">n</span><span class="na">.0</span>
+                <span class="p">})</span>
+            <span class="p">})</span>
+            <span class="nf">.collect</span><span class="p">();</span>
+
+        <span class="n">go</span><span class="nf">.store</span><span class="p">(</span><span class="k">true</span><span class="p">,</span> <span class="nn">Ordering</span><span class="p">::</span><span class="n">Release</span><span class="p">);</span>
+        <span class="nn">thread</span><span class="p">::</span><span class="nf">sleep</span><span class="p">(</span><span class="nn">Duration</span><span class="p">::</span><span class="nf">from_secs</span><span class="p">(</span><span class="mi">1</span><span class="p">));</span>
+        <span class="n">stop</span><span class="nf">.store</span><span class="p">(</span><span class="k">true</span><span class="p">,</span> <span class="nn">Ordering</span><span class="p">::</span><span class="n">Relaxed</span><span class="p">);</span>
+        <span class="n">handles</span><span class="nf">.into_iter</span><span class="p">()</span><span class="nf">.map</span><span class="p">(|</span><span class="n">h</span><span class="p">|</span> <span class="n">h</span><span class="nf">.join</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">())</span><span class="nf">.sum</span><span class="p">()</span>
+    <span class="p">});</span>
+
+    <span class="n">total</span> <span class="k">as</span> <span class="nb">f64</span> <span class="o">/</span> <span class="mf">1e6</span>
+<span class="p">}</span>
+
+<span class="k">fn</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">mutex</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">Mutex</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+    <span class="k">let</span> <span class="n">rwlock</span> <span class="o">=</span> <span class="nn">Arc</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="nn">RwLock</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0u64</span><span class="p">));</span>
+
+    <span class="nd">println!</span><span class="p">(</span><span class="s">"{:&gt;7} {:&gt;10} {:&gt;10}"</span><span class="p">,</span> <span class="s">"threads"</span><span class="p">,</span> <span class="s">"mutex"</span><span class="p">,</span> <span class="s">"rwlock"</span><span class="p">);</span>
+    <span class="k">for</span> <span class="n">t</span> <span class="k">in</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">]</span> <span class="p">{</span>
+        <span class="c1">// Mutex: only one thread inside at a time.</span>
+        <span class="k">let</span> <span class="n">m</span> <span class="o">=</span> <span class="nf">run</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">||</span> <span class="p">{</span>
+            <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">mutex</span><span class="nf">.lock</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+            <span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+        <span class="p">});</span>
+        <span class="c1">// Read-write lock: readers only, so all threads can be inside at once.</span>
+        <span class="k">let</span> <span class="n">r</span> <span class="o">=</span> <span class="nf">run</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">||</span> <span class="p">{</span>
+            <span class="k">let</span> <span class="n">guard</span> <span class="o">=</span> <span class="n">rwlock</span><span class="nf">.read</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">();</span>
+            <span class="nf">black_box</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">);</span>
+        <span class="p">});</span>
+        <span class="nd">println!</span><span class="p">(</span><span class="s">"{t:&gt;7} {m:&gt;10.1} {r:&gt;10.1}"</span><span class="p">);</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Each run counts the total number of lock-read-unlock cycles across all threads. This ran on a 12th Gen Intel i5-1240P (12 cores, 16 hardware threads), built in release mode. I ran it three times; the table shows the median.</p>
+
+<p>Total throughput, in millions of operations per second:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: right">Threads</th>
+      <th style="text-align: right">Mutex</th>
+      <th style="text-align: right">RW lock (read only)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: right">1</td>
+      <td style="text-align: right">94</td>
+      <td style="text-align: right">69</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">2</td>
+      <td style="text-align: right">26</td>
+      <td style="text-align: right">23</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">4</td>
+      <td style="text-align: right">13</td>
+      <td style="text-align: right">16</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">8</td>
+      <td style="text-align: right">10</td>
+      <td style="text-align: right">12</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">16</td>
+      <td style="text-align: right">9</td>
+      <td style="text-align: right">10</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Look at what happens going from one thread to two.</p>
+
+<p>Both locks don’t just stop scaling. They get <strong>about 3x slower in total</strong>: two threads together do far less work than one thread alone. And it keeps getting worse as we add threads. At 16 threads, both locks manage about a tenth of what a single thread did on its own.</p>
+
+<p>The read-write lock column was also noisy. Across the three runs, its 4-thread number ranged from 12 to 18 while the mutex barely moved. Either way, the two locks end up in the same place.</p>
+
+<p>The readers never block each other. Nobody ever waits for a writer. So where did the performance go?</p>
+
+<h2 id="what-a-read-write-lock-actually-does">What a read-write lock actually does</h2>
+
+<p>Strip away the API, and a read-write lock is mostly a counter.</p>
+
+<p>When a reader enters, it increments the reader count. When it leaves, it decrements it. A writer waits until that count is zero and then sets a flag so no new readers get in.</p>
+
+<p>So a “read lock” is not a read. It is <strong>two atomic writes</strong> to a shared memory location — one on the way in, one on the way out.</p>
+
+<p>A mutex does exactly the same thing: an atomic write to grab the lock, a write to release it.</p>
+
+<p>Notice what that means. There is one lock, so there is one counter, and it lives at one address in memory. Every thread in our benchmark, whether it takes the mutex or a “shared” read lock, is writing to that <em>same few bytes</em>, millions of times a second.</p>
+
+<p>You might think that’s fine. It’s just one integer, and an atomic increment is a single instruction. But the cores don’t share one copy of memory. Each core works on its own private copy of that integer, kept in its own cache. When one core writes, every other core’s copy goes stale, and the CPU has to sort that out before the next core can write.</p>
+
+<p>That sorting-out is the expensive part. To see why, we need a quick look at how CPU caches work.</p>
+
+<h2 id="a-quick-detour-cache-coherence">A quick detour: cache coherence</h2>
+
+<p>Every core has its own private caches (L1 and L2). Memory is moved between caches in fixed-size chunks called <strong>cache lines</strong>, usually 64 bytes.</p>
+
+<p>If two cores both have a copy of the same cache line, someone has to make sure they agree on what’s in it. That’s the job of the <strong>cache coherence protocol</strong>. Most modern CPUs use a variant of <strong>MESI</strong>, where each cache line in each core is in one of four states:</p>
+
+<ul>
+  <li><strong>Modified</strong> — I have the only copy, and I’ve changed it.</li>
+  <li><strong>Exclusive</strong> — I have the only copy, and it’s clean.</li>
+  <li><strong>Shared</strong> — Several cores have a read-only copy.</li>
+  <li><strong>Invalid</strong> — My copy is stale; I can’t use it.</li>
+</ul>
+
+<p>The key rule is this:</p>
+
+<p><strong>Many cores can read a cache line at the same time. Only one core can write to it.</strong></p>
+
+<p>To write, a core must first get the line in the Modified or Exclusive state. That means sending a message to every other core that holds a copy and telling them to invalidate it. Then the next core that wants to touch the line has to fetch it back — from the other core’s cache, not from its own.</p>
+
+<p>This is called <strong>cache line bouncing</strong>. The line ping-pongs from core to core, and each hop costs tens to hundreds of cycles depending on how far apart the cores are. On a multi-socket server, crossing sockets is much worse.</p>
+
+<h2 id="putting-it-together">Putting it together</h2>
+
+<p>Now replay what happens when 16 threads take a read lock:</p>
+
+<ol>
+  <li>Core 0 wants to increment the reader count. It grabs the cache line in Modified state.</li>
+  <li>Core 1 wants to increment the reader count. It has to invalidate core 0’s copy and pull the line over.</li>
+  <li>Core 0 wants to decrement the count on the way out. It has to pull the line back.</li>
+  <li>Repeat, for every core, twice per critical section.</li>
+</ol>
+
+<p>The readers are <em>logically</em> parallel. Nobody is waiting on anybody. But <em>physically</em>, every single read lock acquisition is serialized on one cache line, because every reader writes to it.</p>
+
+<p>The read-write lock promised that readers don’t interfere with each other. Cache coherence says: if you write to shared memory, you interfere with everyone.</p>
+
+<p>Compare that with threads that only <em>read</em> a shared value and never write to it. The line can sit in the Shared state in all 16 caches at once. No invalidations, no bouncing. That’s what the read-write lock was supposed to give us, and what its reader count takes away.</p>
+
+<h2 id="why-the-rw-lock-is-slower-with-one-thread">Why the RW lock is slower with one thread</h2>
+
+<p>There’s a second, smaller cost. A read-write lock does more bookkeeping than a mutex: it has to check for waiting writers, handle writer preference, and track the reader count. A plain mutex in the uncontended case is about as simple as synchronization gets: one compare-and-swap in, one store out.</p>
+
+<p>With one thread there’s no coherence traffic at all, so this extra bookkeeping is all you see: 69M ops/sec vs 94M.</p>
+
+<h2 id="so-when-does-a-read-write-lock-win">So when <em>does</em> a read-write lock win?</h2>
+
+<p>This benchmark is a worst case: the critical section is so short that the lock <em>is</em> the whole workload.</p>
+
+<p>If readers do real work while holding the lock, the read-write lock does pull ahead of the mutex. With a mutex, readers truly take turns doing that work. With a read-write lock, the work itself overlaps.</p>
+
+<p>But the reader count still lives on one cache line, and every reader still writes to it twice. The longer the critical section, the smaller a fraction of the time goes to bouncing that line around, but it never goes away. Add enough cores and the bouncing wins again.</p>
+
+<p>So the honest rule is:</p>
+
+<p><strong>A read-write lock helps when the time spent <em>inside</em> the critical section is large compared to the cost of moving one cache line between cores.</strong></p>
+
+<p>If your critical section is a hash map lookup or reading a few fields, which is the common case, it usually isn’t. The lock is the bottleneck, and a read-write lock is still a lock that writes to shared memory.</p>
+
+<h2 id="what-to-do-instead">What to do instead</h2>
+
+<p>If you have a truly read-mostly workload and you need it to scale, the fix is to <strong>stop readers from writing to shared memory</strong>. A few ways people do this:</p>
+
+<ul>
+  <li><strong>Per-core / distributed reader counts.</strong> Give each core its own reader counter on its own cache line. Readers only touch their own line; the rare writer has to visit all of them. Linux’s <code class="language-plaintext highlighter-rouge">percpu_rw_semaphore</code> and “big reader” locks work this way.</li>
+  <li><strong>Sequence locks (seqlocks).</strong> Readers don’t write anything. They read a version number, read the data, and read the version number again. If it changed, they retry. Writers bump the version. Great for small data that’s rarely updated. The Linux kernel uses this for the system clock.</li>
+  <li><strong>RCU (Read-Copy-Update).</strong> Readers just read a pointer, with no atomic writes at all. Writers make a new copy, swap the pointer, and free the old version once all readers are done with it. This is how Linux handles many of its hottest read-mostly data structures.</li>
+  <li><strong>Just don’t share.</strong> Sometimes the best answer is to give each thread its own copy and sync occasionally.</li>
+</ul>
+
+<p>Each of these makes writes more expensive in exchange for making reads free. That’s the trade a read-write lock <em>claims</em> to make, but it can’t, because its readers still write.</p>
+
+<h2 id="the-takeaway">The takeaway</h2>
+
+<p>“Readers don’t block each other” is a statement about <strong>logic</strong>. Performance is decided by <strong>hardware</strong>.</p>
+
+<p>And on modern hardware, the important question isn’t “how many threads can hold this lock at once?” It’s “how many cores are writing to this cache line?”</p>
+
+<p>For a read-write lock, the answer is: every reader.</p>
+
+<p><br /></p>
+
+<p><em>If you want to try this yourself, grab the program above, drop it into a new Cargo project, and run <code class="language-plaintext highlighter-rouge">cargo run --release</code>. Your numbers will differ by CPU, especially on multi-socket machines, where cache lines have to cross sockets and things get much worse.</em></p>
+
+<p><em>Inspired by <a href="https://www.youtube.com/watch?v=tND-wBBZ8RY">The Cost of Concurrency Coordination with Jon Gjengset</a>, a Jane Street talk.</em></p>]]></content><author><name>Harin</name></author><category term="Concurrency" /><category term="ComputerArchitecture" /><category term="Performance" /><category term="Rust" /><summary type="html"><![CDATA[]]></summary></entry><entry><title type="html">How We Made Computers Faster</title><link href="http://localhost:4000/2026-08-20/how-we-made-computers-faster" rel="alternate" type="text/html" title="How We Made Computers Faster" /><published>2026-08-20T00:00:00+05:30</published><updated>2026-08-20T00:00:00+05:30</updated><id>http://localhost:4000/2026-08-20/how-we-made-computers-faster</id><content type="html" xml:base="http://localhost:4000/2026-08-20/how-we-made-computers-faster"><![CDATA[<p><br /><br />
+<img src="/assets/how-we-made-computers-faster/cover.png" alt="A timeline of CPU parallelism: single-cycle execution, pipelining, superscalar and out-of-order, SIMD, multicore, and SMT" />
 <br /><br /></p>
 
 <p>Computing history can be viewed as one long attempt to answer a simple question:</p>
@@ -66,7 +315,147 @@
 
 <p>The whole arc is one idea repeated at different scales: find the idle hardware, and find work to fill it.</p>
 
-<p>And it never stopped — GPUs took SIMD to the extreme, and accelerators like TPUs and NPUs took it further still by hardwiring the one operation that matters most.</p>]]></content><author><name>Harin</name></author><category term="ComputerArchitecture" /><category term="Hardware" /><category term="Parallelism" /><summary type="html"><![CDATA[]]></summary></entry><entry><title type="html">Math behind Back-Propagation</title><link href="https://harin.in/2023-02-18/math-behind-backpropogation" rel="alternate" type="text/html" title="Math behind Back-Propagation" /><published>2023-02-18T00:00:00+05:30</published><updated>2023-02-18T00:00:00+05:30</updated><id>https://harin.in/2023-02-18/math-behind-backpropogation</id><content type="html" xml:base="https://harin.in/2023-02-18/math-behind-backpropogation"><![CDATA[<p><br /><br />
+<p>And it never stopped — GPUs took SIMD to the extreme, and accelerators like TPUs and NPUs took it further still by hardwiring the one operation that matters most.</p>]]></content><author><name>Harin</name></author><category term="ComputerArchitecture" /><category term="Hardware" /><category term="Parallelism" /><summary type="html"><![CDATA[]]></summary></entry><entry><title type="html">From fork() to execv(): How Pipes Connect Commands in Linux</title><link href="http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux" rel="alternate" type="text/html" title="From fork() to execv(): How Pipes Connect Commands in Linux" /><published>2024-10-26T00:00:00+05:30</published><updated>2024-10-26T00:00:00+05:30</updated><id>http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux</id><content type="html" xml:base="http://localhost:4000/2024-10-26/how-pipes-connect-commands-in-linux"><![CDATA[<p><br /><br />
+<img src="/assets/how-pipes-connect-commands-in-linux/cover.png" alt="A terminal running cat test.txt | grep &quot;hello&quot;" />
+<br /><br /></p>
+
+<p>If you’ve ever run something like <code class="language-plaintext highlighter-rouge">ls | wc</code> in a Unix-like terminal, you’ve used one of the most elegant features in Linux — <strong>pipes</strong> (<code class="language-plaintext highlighter-rouge">|</code>).</p>
+
+<p>They let you chain commands together, sending the output of one command straight into another’s input.
+But how does that actually work under the hood? Let’s dig in.</p>
+
+<hr />
+
+<h2 id="how-bash-executes-a-command">How Bash Executes a Command</h2>
+
+<p>When you type a simple command like <code class="language-plaintext highlighter-rouge">ls</code> and hit Enter, Bash does a few things behind the scenes:</p>
+
+<ol>
+  <li><strong>Forks itself</strong> using the <code class="language-plaintext highlighter-rouge">fork()</code> system call.
+This creates a <em>child process</em> — an almost exact copy of the Bash process.</li>
+  <li>Both parent and child now share the same <strong>file descriptor table</strong>, a key data structure we’ll return to soon.</li>
+  <li>The child then calls <code class="language-plaintext highlighter-rouge">execv()</code> to replace its process image with the <code class="language-plaintext highlighter-rouge">ls</code> program.
+Essentially, the child <em>becomes</em> <code class="language-plaintext highlighter-rouge">ls</code>.</li>
+  <li>The parent (Bash) waits for it to finish using <code class="language-plaintext highlighter-rouge">wait()</code>.</li>
+</ol>
+
+<hr />
+
+<h2 id="file-descriptors-101">File Descriptors 101</h2>
+
+<p>Every open file or resource in Linux — files, sockets, devices — is represented by an integer called a <strong>file descriptor</strong>.
+These are indexes into the process’s <em>file descriptor table</em>, which holds references to kernel-level <strong>file description objects</strong> (the real data about the open file).</p>
+
+<p>Since those file descriptions live in the kernel, they can be <em>shared</em> between processes.</p>
+
+<hr />
+
+<h2 id="standard-file-descriptors">Standard File Descriptors</h2>
+
+<p>Every process starts with three standard descriptors:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>FD</th>
+      <th>Name</th>
+      <th>Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>0</td>
+      <td>stdin</td>
+      <td>Input stream (usually keyboard)</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>stdout</td>
+      <td>Output stream (usually terminal)</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>stderr</td>
+      <td>Error stream (usually terminal)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A new process inherits <em>copies</em> of its parent’s file descriptors, each referring to the same underlying open files. Standard descriptors are usually attached to your terminal during interactive sessions.</p>
+
+<hr />
+
+<h2 id="bringing-it-all-together">Bringing It All Together</h2>
+
+<p>Now, imagine Bash forks <em>two</em> child processes — one for <code class="language-plaintext highlighter-rouge">ls</code>, another for <code class="language-plaintext highlighter-rouge">wc</code>.
+By default, both children share the same stdin and stdout as the shell.
+But we can connect them using a pipe.</p>
+
+<p>When Bash calls <code class="language-plaintext highlighter-rouge">pipe()</code>, it gets back <strong>two file descriptors</strong>:</p>
+
+<ul>
+  <li>One for reading</li>
+  <li>One for writing</li>
+</ul>
+
+<p>Here’s the key trick:
+Bash creates the pipe <strong>before</strong> forking the two children.
+That way, both new processes inherit the pipe’s file descriptors.</p>
+
+<hr />
+
+<h2 id="wiring-up-the-pipe">Wiring Up the Pipe</h2>
+
+<p>Bash then rearranges the file descriptors so data flows the right way:</p>
+
+<ol>
+  <li>In the first child (<code class="language-plaintext highlighter-rouge">ls</code>), Bash makes <strong>stdout (fd 1)</strong> point to the <strong>pipe’s write end</strong>.</li>
+  <li>In the second child (<code class="language-plaintext highlighter-rouge">wc</code>), Bash makes <strong>stdin (fd 0)</strong> point to the <strong>pipe’s read end</strong>.</li>
+</ol>
+
+<p>After that setup, each child calls <code class="language-plaintext highlighter-rouge">execv()</code> to run its command:</p>
+
+<ul>
+  <li>The first one becomes <code class="language-plaintext highlighter-rouge">ls</code></li>
+  <li>The second one becomes <code class="language-plaintext highlighter-rouge">wc</code></li>
+</ul>
+
+<p>Now, <code class="language-plaintext highlighter-rouge">ls</code> writes its output to the pipe — which <code class="language-plaintext highlighter-rouge">wc</code> reads as input.</p>
+
+<hr />
+
+<h2 id="putting-it-all-together-ls--wc">Putting It All Together: <code class="language-plaintext highlighter-rouge">ls | wc</code></h2>
+
+<p>Here’s what happens in sequence:</p>
+
+<ol>
+  <li>Bash creates a pipe (two file descriptors).</li>
+  <li>Bash forks two children.</li>
+  <li>Child #1: replaces its <code class="language-plaintext highlighter-rouge">stdout</code> (fd 1) with the pipe’s write end → becomes <code class="language-plaintext highlighter-rouge">ls</code>.</li>
+  <li>Child #2: replaces its <code class="language-plaintext highlighter-rouge">stdin</code> (fd 0) with the pipe’s read end → becomes <code class="language-plaintext highlighter-rouge">wc</code>.</li>
+  <li>The pipe connects <code class="language-plaintext highlighter-rouge">ls</code> → <code class="language-plaintext highlighter-rouge">wc</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">ls</code> writes filenames into the pipe; <code class="language-plaintext highlighter-rouge">wc</code> reads and counts them.</li>
+</ol>
+
+<p>And that’s how one of the most powerful shell features works — all built on simple system calls: <code class="language-plaintext highlighter-rouge">fork()</code>, <code class="language-plaintext highlighter-rouge">execv()</code>, and <code class="language-plaintext highlighter-rouge">pipe()</code>.</p>
+
+<hr />
+
+<h2 id="summary">Summary</h2>
+
+<p>The magic of <code class="language-plaintext highlighter-rouge">ls | wc</code> boils down to:</p>
+
+<ul>
+  <li>Shared file descriptors</li>
+  <li>Kernel-level pipes</li>
+  <li>Clever use of process inheritance</li>
+</ul>
+
+<p>Together, they create a lightweight but powerful communication channel between processes — the foundation of Unix pipelines.</p>
+
+<hr />
+
+<p><a href="https://gist.github.com/harin-ramesh/bd98d7975c1ed71dabf856cb9e081568">Check out this code snippet to see how the idea discussed above can be implemented!</a></p>]]></content><author><name>Harin</name></author><category term="Linux" /><category term="OperatingSystems" /><category term="Unix" /><category term="Shell" /><summary type="html"><![CDATA[]]></summary></entry><entry><title type="html">Math behind Back-Propagation</title><link href="http://localhost:4000/2023-02-18/math-behind-backpropogation" rel="alternate" type="text/html" title="Math behind Back-Propagation" /><published>2023-02-18T00:00:00+05:30</published><updated>2023-02-18T00:00:00+05:30</updated><id>http://localhost:4000/2023-02-18/math-behind-backpropogation</id><content type="html" xml:base="http://localhost:4000/2023-02-18/math-behind-backpropogation"><![CDATA[<p><br /><br />
 <img src="/assets/math-behind-back-propogation/image1.webp" alt="dass" />
 <br /><br /></p>
 
